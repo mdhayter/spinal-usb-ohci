@@ -5,7 +5,7 @@
 
 // Generator : SpinalHDL v1.15.0    git head : 05a01af3d3345aa0afcaad8e0186dde13a359db2
 // Component : UsbOhciMocha
-// Git hash  : b6b1b357307c841b97f33317224000939991bf43
+// Git hash  : b6b1b357307c841b97f33317224000939991bf43 (generator sources)
 
 `timescale 1ns/1ps
 

@@ -17,6 +17,14 @@ args=(--netlist-directory "$out" --port-count 1 --phy-frequency 60000000 --dma-w
 
 sbt -batch "runMain mocha.UsbOhciMocha ${args[*]}"
 
+# SpinalHDL writes the repository's HEAD into the header, which changes when the output itself is
+# committed. Record the last commit of the generator's sources instead (-dirty if they have
+# uncommitted changes), so --check is stable.
+srcs=(src/main build.sbt project/build.properties)
+src_rev=$(git log -1 --format=%H -- "${srcs[@]}")
+git diff --quiet HEAD -- "${srcs[@]}" || src_rev="$src_rev-dirty"
+sed -i "s|^// Git hash  : .*|// Git hash  : $src_rev (generator sources)|" "$out/UsbOhciMocha.v"
+
 # Licence header for REUSE (Mocha's CI runs `reuse lint`): the output derives from spinal.lib (MIT).
 v="$out/UsbOhciMocha.v"
 { printf '%s\n' "// SPDX-FileCopyrightText: Spinal HDL contributors" "// SPDX-FileCopyrightText: Mark Hayter" \
