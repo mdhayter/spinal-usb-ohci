@@ -17,7 +17,9 @@ Mocha on the Genesys 2: a generator (`src/main/scala/mocha/UsbOhciMocha.scala`, 
   - `UsbOhciMochaRandomSim`: SpinalHDL's random host test (from its `SpinalSimUsbHostTester`)
     against its USB device models; `--seeds`, `--line-delay N` (extra PHY clocks each way on
     D+/D-, standing in for the ULPI bridge and the PHY), `--pre` (low-speed traffic on the full-speed
-    port, as to a low-speed device behind a hub), `--ports`, `--low-speed`, `--wave`, `--trace`.
+    port, as to a low-speed device behind a hub), `--blank-echo` (the receive lines read idle
+    while the controller transmits and for `2 * delay + 5` cycles after, so it doesn't hear its own
+    delayed echo), `--ports`, `--low-speed`, `--wave`, `--trace`.
   - `UsbOhciMochaPowerSim`: directed test of port power and overcurrent.
 - Size: `vivado -mode batch -source scripts/synth_ooc.tcl` (out-of-context, xc7k325t).
 

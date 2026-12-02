@@ -24,8 +24,11 @@ import scala.collection.Seq
 
 // lineDelay: extra PHY-clock cycles on each direction of D+/D-, standing in for the ULPI bridge
 // and the TUSB1210 between the controller and the cable.
+// blankEcho: the receive lines read idle (FS J) while the controller transmits and for
+// 2 * lineDelay + 4 cycles after, so the controller doesn't hear the delayed echo of its own
+// packet (a serial-mode PHY's receivers see the line while it transmits).
 case class UsbOhciMochaTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: Int,
-    lineDelay: Int) extends Component {
+    lineDelay: Int, blankEcho: Boolean = false) extends Component {
   val resetConfig = ClockDomainConfig(resetKind = ASYNC, resetActiveLevel = LOW)
   val ctrlCd = ClockDomain.external("ctrl", config = resetConfig)
   val phyCd = ClockDomain.external("phy", config = resetConfig,
@@ -64,8 +67,9 @@ case class UsbOhciMochaTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: I
       a.tx.enable := d(n.dp.writeEnable)
       a.tx.data := d(n.dp.write)
       a.tx.se0 := d(!n.dp.write && !n.dm.write)
-      n.dp.read := d(a.rx.dp)
-      n.dm.read := d(a.rx.dm)
+      val txRecent = if (blankEcho) History(n.dp.writeEnable, 2 * lineDelay + 5).orR else False
+      n.dp.read := txRecent | d(a.rx.dp)
+      n.dm.read := !txRecent & d(a.rx.dm)
     }
   }
   txEnableMismatch := dut.io.usb.map(n => n.dp.writeEnable =/= n.dm.writeEnable).orR

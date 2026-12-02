@@ -35,6 +35,7 @@ case class RandomSimConfig(
   lowSpeedPorts: Boolean = false,
   pre: Boolean = false,
   lineDelay: Int = 0,
+  blankEcho: Boolean = false,
   edCount: Int = 10,
   transfersPerEndpoint: Int = 5,
   wave: Boolean = false,
@@ -51,6 +52,7 @@ object UsbOhciMochaRandomSim extends App {
     opt[Unit]("low-speed") action { (v, c) => cfg = cfg.copy(lowSpeedPorts = true) }
     opt[Unit]("pre") action { (v, c) => cfg = cfg.copy(pre = true) }
     opt[Int]("line-delay") action { (v, c) => cfg = cfg.copy(lineDelay = v) }
+    opt[Unit]("blank-echo") action { (v, c) => cfg = cfg.copy(blankEcho = true) }
     opt[Int]("eds") action { (v, c) => cfg = cfg.copy(edCount = v) }
     opt[Int]("transfers") action { (v, c) => cfg = cfg.copy(transfersPerEndpoint = v) }
     opt[Unit]("wave") action { (v, c) => cfg = cfg.copy(wave = true) }
@@ -62,12 +64,12 @@ object UsbOhciMochaRandomSim extends App {
   val param = UsbOhciMocha.parameter(cfg.portCount, 64)
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (cfg.wave) simConfig = simConfig.withVcdWave
-  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay))
+  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho))
   val failed = mutable.ArrayBuffer[Int]()
   for (seed <- cfg.seeds) {
     try run(seed) catch { case e: Throwable => println(s"seed $seed: FAIL: $e"); failed += seed }
   }
-  println(s"line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
+  println(s"line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}${if (cfg.blankEcho) ", echo blanked" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
     (if (failed.nonEmpty) s"; failed: ${failed.mkString(",")}" else ""))
   if (failed.nonEmpty) sys.exit(1)
 
