@@ -25,6 +25,17 @@ import spinal.lib.com.usb.phy.UsbHubLsFs.CtrlCc
 import spinal.lib.com.usb.phy.{UsbHostManagementIo, UsbLsFsPhy, UsbPhyFsNativeIo}
 
 object UsbOhciMocha extends App {
+  // Mocha's configuration; the tests use it too. Ganged port power switching with overcurrent
+  // protection (HcRhDescriptorA NPS = PSM = NOCP = 0).
+  def parameter(portCount: Int, dmaWidth: Int) = UsbOhciParameter(
+    noPowerSwitching = false,
+    powerSwitchingMode = false,
+    noOverCurrentProtection = false,
+    powerOnToPowerGoodTime = 10,
+    dataWidth = dmaWidth,
+    portsConfig = List.fill(portCount)(OhciPortParameter())
+  )
+
   var netlistDirectory = "gen"
   var netlistName = "UsbOhciMocha"
   var portCount = 1
@@ -42,14 +53,7 @@ object UsbOhciMocha extends App {
     opt[Int]("ctrl-id-width") action { (v, c) => ctrlIdWidth = v }
   }.parse(args, ()).isDefined)
 
-  val p = UsbOhciParameter(
-    noPowerSwitching = false,
-    powerSwitchingMode = false,
-    noOverCurrentProtection = false,
-    powerOnToPowerGoodTime = 10,
-    dataWidth = dmaWidth,
-    portsConfig = List.fill(portCount)(OhciPortParameter())
-  )
+  val p = parameter(portCount, dmaWidth)
 
   val resetConfig = ClockDomainConfig(resetKind = ASYNC, resetActiveLevel = LOW)
 
@@ -67,8 +71,9 @@ object UsbOhciMocha extends App {
   )
 }
 
+// phySim shortens the PHY's port reset and resume timers, for simulation only (gen/ has it off).
 case class UsbOhciMocha(p: UsbOhciParameter, ctrlIdWidth: Int, frontCd: ClockDomain,
-    backCd: ClockDomain) extends Component {
+    backCd: ClockDomain, phySim: Boolean = false) extends Component {
   val ctrlParameter = Axi4Config(
     addressWidth = 12,
     dataWidth = 32,
@@ -99,10 +104,34 @@ case class UsbOhciMocha(p: UsbOhciParameter, ctrlIdWidth: Int, frontCd: ClockDom
     ohci.io.dma <> dmaBridge.io.input
     ohci.io.ctrl <> ctrlBridge.io.bmb
     ohci.io.interrupt <> io.interrupt
+
+    // Two fixes to SpinalHDL's UsbOhci root hub (v1.15.0), made here rather than in a fork.
+    //
+    // UsbOhci's "softInit" registers have no hardware reset: they take their value in the first
+    // cycle after reset (and on a software reset), so until then they hold whatever they held
+    // before. For the root-hub port's reset, resume and suspend requests and its power bit that
+    // value crosses to the PHY: a stale reset request makes the PHY reset the port without ever
+    // reporting the connect, so the device is never seen, and a stale PPS pulses port power
+    // (CPEN). On the FPGA flops power up at 0, so this needs a warm reset during a port reset,
+    // suspend or resume, or power on; in simulation (random initial values) seed 2 of the random
+    // test hits it. Give them a reset value too.
+    //
+    // The port's "connected" bit is set by the PHY's connect event and cleared only by its
+    // disconnect event, but an unpowered PHY port (PPS off, or the controller in UsbReset, which
+    // also forces the PHY's port off) sees nothing. A device unplugged meanwhile then still reads
+    // as connected (CCS) after power on, and a port reset of it never completes (PRS stays set):
+    // the PHY won't reset an empty port. Clear it while the port is off; on power on the PHY
+    // debounces and reports a fresh connect. Both found by tests/UsbOhciMochaPowerSim.
+    ohci.rework {
+      for (port <- ohci.reg.hcRhPortStatus) {
+        Seq(port.reset, port.resume, port.suspend, port.PPS).foreach(_.init(False))
+        port.connected clearWhen (!port.PPS || ohci.io.phy.usbReset)
+      }
+    }
   }
 
   val back = backCd on new Area {
-    val phy = UsbLsFsPhy(p.portCount)
+    val phy = UsbLsFsPhy(p.portCount, sim = phySim)
     phy.io.management <> io.management
     val native = phy.io.usb.map(_.toNativeIo())
     val buffer = native.map(_.bufferized())
