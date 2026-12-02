@@ -5,7 +5,7 @@
 
 // Generator : SpinalHDL v1.15.0    git head : 05a01af3d3345aa0afcaad8e0186dde13a359db2
 // Component : UsbOhciMocha
-// Git hash  : b5c56388e6d5beb187b3efba57173d61c4fdb802
+// Git hash  : b6b1b357307c841b97f33317224000939991bf43
 
 `timescale 1ns/1ps
 
@@ -4118,6 +4118,7 @@ module UsbOhciMocha_UsbOhci (
   wire                hc_onEntry_ANY_TO_RESET;
   wire                hc_onEntry_ANY_TO_SUSPEND;
   wire                when_UsbOhci_l1714;
+  wire                when_UsbOhciMocha_l128;
   `ifndef SYNTHESIS
   reg [87:0] reg_hcControl_HCFS_string;
   reg [87:0] reg_hcControl_HCFSWrite_payload_string;
@@ -9338,6 +9339,7 @@ module UsbOhciMocha_UsbOhci (
   assign hc_onEntry_ANY_TO_RESET = ((hc_stateNext == hc_ANY_TO_RESET) && (hc_stateReg != hc_ANY_TO_RESET));
   assign hc_onEntry_ANY_TO_SUSPEND = ((hc_stateNext == hc_ANY_TO_SUSPEND) && (hc_stateReg != hc_ANY_TO_SUSPEND));
   assign when_UsbOhci_l1714 = (reg_hcControl_HCFSWrite_valid && (reg_hcControl_HCFSWrite_payload == MainState_RESET));
+  assign when_UsbOhciMocha_l128 = ((! reg_hcRhPortStatus_0_PPS) || io_phy_usbReset);
   always @(posedge ctrl_clk or negedge ctrl_resetn) begin
     if(!ctrl_resetn) begin
       dmaCtx_pendingCounter <= 4'b0000;
@@ -9370,6 +9372,10 @@ module UsbOhciMocha_UsbOhci (
       endpoint_dmaLogic_stateReg <= endpoint_dmaLogic_BOOT;
       operational_stateReg <= operational_BOOT;
       hc_stateReg <= hc_BOOT;
+      reg_hcRhPortStatus_0_reset <= 1'b0;
+      reg_hcRhPortStatus_0_resume <= 1'b0;
+      reg_hcRhPortStatus_0_suspend <= 1'b0;
+      reg_hcRhPortStatus_0_PPS <= 1'b0;
     end else begin
       dmaCtx_pendingCounter <= (_zz_dmaCtx_pendingCounter - _zz_dmaCtx_pendingCounter_3);
       if(ioDma_cmd_fire) begin
@@ -9409,7 +9415,56 @@ module UsbOhciMocha_UsbOhci (
       if(io_phy_ports_0_disconnect) begin
         reg_hcRhPortStatus_0_connected <= 1'b0;
       end
+      if(when_UsbOhci_l450) begin
+        reg_hcRhPortStatus_0_suspend <= 1'b1;
+      end
+      if(when_UsbOhci_l451) begin
+        reg_hcRhPortStatus_0_resume <= 1'b1;
+      end
+      if(when_UsbOhci_l452) begin
+        reg_hcRhPortStatus_0_reset <= 1'b1;
+      end
+      if(reg_hcRhDescriptorA_NPS) begin
+        reg_hcRhPortStatus_0_PPS <= 1'b1;
+      end else begin
+        if(reg_hcRhDescriptorA_PSM) begin
+          if(when_UsbOhci_l458) begin
+            if(reg_hcRhPortStatus_0_clearPortPower) begin
+              reg_hcRhPortStatus_0_PPS <= 1'b0;
+            end
+            if(reg_hcRhPortStatus_0_setPortPower) begin
+              reg_hcRhPortStatus_0_PPS <= 1'b1;
+            end
+          end else begin
+            if(reg_hcRhStatus_clearGlobalPower) begin
+              reg_hcRhPortStatus_0_PPS <= 1'b0;
+            end
+            if(reg_hcRhStatus_setGlobalPower) begin
+              reg_hcRhPortStatus_0_PPS <= 1'b1;
+            end
+          end
+        end else begin
+          if(reg_hcRhStatus_clearGlobalPower) begin
+            reg_hcRhPortStatus_0_PPS <= 1'b0;
+          end
+          if(reg_hcRhStatus_setGlobalPower) begin
+            reg_hcRhPortStatus_0_PPS <= 1'b1;
+          end
+        end
+      end
+      if(io_phy_overcurrent) begin
+        reg_hcRhPortStatus_0_PPS <= 1'b0;
+      end
       reg_hcRhPortStatus_0_CCS_regNext <= reg_hcRhPortStatus_0_CCS;
+      if(io_phy_ports_0_resume_fire) begin
+        reg_hcRhPortStatus_0_resume <= 1'b0;
+      end
+      if(io_phy_ports_0_reset_fire) begin
+        reg_hcRhPortStatus_0_reset <= 1'b0;
+      end
+      if(io_phy_ports_0_suspend_fire) begin
+        reg_hcRhPortStatus_0_suspend <= 1'b0;
+      end
       if(frame_reload) begin
         if(when_UsbOhci_l528) begin
           reg_hcFmNumber_overflow <= 1'b1;
@@ -9479,6 +9534,12 @@ module UsbOhciMocha_UsbOhci (
         end
       endcase
       _zz_when_UsbOhci_l241 <= 1'b0;
+      if(when_UsbOhci_l241) begin
+        reg_hcRhPortStatus_0_resume <= 1'b0;
+        reg_hcRhPortStatus_0_reset <= 1'b0;
+        reg_hcRhPortStatus_0_suspend <= 1'b0;
+        reg_hcRhPortStatus_0_PPS <= 1'b0;
+      end
       token_stateReg <= token_stateNext;
       dataTx_stateReg <= dataTx_stateNext;
       dataRx_stateReg <= dataRx_stateNext;
@@ -9537,6 +9598,9 @@ module UsbOhciMocha_UsbOhci (
       end
       if(reg_hcCommandStatus_startSoftReset) begin
         doSoftReset <= 1'b1;
+      end
+      if(when_UsbOhciMocha_l128) begin
+        reg_hcRhPortStatus_0_connected <= 1'b0;
       end
     end
   end
@@ -9769,55 +9833,6 @@ module UsbOhciMocha_UsbOhci (
     end
     if(when_UsbOhci_l449_1) begin
       reg_hcRhPortStatus_0_PSS <= 1'b1;
-    end
-    if(when_UsbOhci_l450) begin
-      reg_hcRhPortStatus_0_suspend <= 1'b1;
-    end
-    if(when_UsbOhci_l451) begin
-      reg_hcRhPortStatus_0_resume <= 1'b1;
-    end
-    if(when_UsbOhci_l452) begin
-      reg_hcRhPortStatus_0_reset <= 1'b1;
-    end
-    if(reg_hcRhDescriptorA_NPS) begin
-      reg_hcRhPortStatus_0_PPS <= 1'b1;
-    end else begin
-      if(reg_hcRhDescriptorA_PSM) begin
-        if(when_UsbOhci_l458) begin
-          if(reg_hcRhPortStatus_0_clearPortPower) begin
-            reg_hcRhPortStatus_0_PPS <= 1'b0;
-          end
-          if(reg_hcRhPortStatus_0_setPortPower) begin
-            reg_hcRhPortStatus_0_PPS <= 1'b1;
-          end
-        end else begin
-          if(reg_hcRhStatus_clearGlobalPower) begin
-            reg_hcRhPortStatus_0_PPS <= 1'b0;
-          end
-          if(reg_hcRhStatus_setGlobalPower) begin
-            reg_hcRhPortStatus_0_PPS <= 1'b1;
-          end
-        end
-      end else begin
-        if(reg_hcRhStatus_clearGlobalPower) begin
-          reg_hcRhPortStatus_0_PPS <= 1'b0;
-        end
-        if(reg_hcRhStatus_setGlobalPower) begin
-          reg_hcRhPortStatus_0_PPS <= 1'b1;
-        end
-      end
-    end
-    if(io_phy_overcurrent) begin
-      reg_hcRhPortStatus_0_PPS <= 1'b0;
-    end
-    if(io_phy_ports_0_resume_fire) begin
-      reg_hcRhPortStatus_0_resume <= 1'b0;
-    end
-    if(io_phy_ports_0_reset_fire) begin
-      reg_hcRhPortStatus_0_reset <= 1'b0;
-    end
-    if(io_phy_ports_0_suspend_fire) begin
-      reg_hcRhPortStatus_0_suspend <= 1'b0;
     end
     frame_decrementTimer <= (frame_decrementTimer + 3'b001);
     if(frame_decrementTimerOverflow) begin
@@ -10155,11 +10170,7 @@ module UsbOhciMocha_UsbOhci (
       reg_hcRhDescriptorB_PPCM <= 1'b1;
       reg_hcRhStatus_DRWE <= 1'b0;
       reg_hcRhStatus_CCIC <= 1'b0;
-      reg_hcRhPortStatus_0_resume <= 1'b0;
-      reg_hcRhPortStatus_0_reset <= 1'b0;
-      reg_hcRhPortStatus_0_suspend <= 1'b0;
       reg_hcRhPortStatus_0_PSS <= 1'b0;
-      reg_hcRhPortStatus_0_PPS <= 1'b0;
       reg_hcRhPortStatus_0_PES <= 1'b0;
       reg_hcRhPortStatus_0_CSC_reg <= 1'b0;
       reg_hcRhPortStatus_0_PESC_reg <= 1'b0;
