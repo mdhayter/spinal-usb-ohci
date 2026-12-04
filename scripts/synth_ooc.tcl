@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: MIT
 #
 # Out-of-context synthesis of a netlist for the Genesys 2 (xc7k325t), for its size: gen/UsbOhciMocha.v
-# (default) or gen-wren/UsbOhciWren.v. Reports go to build/ooc/ (Mocha) or build/ooc-wren/.
+# (default) or gen-wren/UsbOhciWrenP1F60.v. Reports go to build/ooc/ (Mocha) or build/ooc-wren/.
 #   vivado -mode batch -source scripts/synth_ooc.tcl [-tclargs wren]   (from the repo root)
 set part xc7k325tffg900-2
 if {[llength $argv] > 0 && [lindex $argv 0] eq "wren"} {
-  set top UsbOhciWren; set netlist gen-wren/UsbOhciWren.v; set out build/ooc-wren
+  set top UsbOhciWrenP1F60; set netlist gen-wren/UsbOhciWrenP1F60.v; set out build/ooc-wren
 } else {
   set top UsbOhciMocha; set netlist gen/UsbOhciMocha.v; set out build/ooc
 }

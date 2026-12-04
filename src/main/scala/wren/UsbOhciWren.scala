@@ -50,7 +50,7 @@ object UsbOhciWren extends App {
   def parameter(portCount: Int) = mocha.UsbOhciMocha.parameter(portCount, dmaWidth = 32)
 
   var netlistDirectory = "gen-wren"
-  var netlistName = "UsbOhciWren"
+  var netlistName = "UsbOhciWrenP1F60"
   var portCount = 1
   var phyFrequency = 60000000
   var dmaOutstanding = 2
