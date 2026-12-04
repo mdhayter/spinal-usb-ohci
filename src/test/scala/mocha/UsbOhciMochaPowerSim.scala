@@ -17,16 +17,21 @@ object UsbOhciMochaPowerSim extends App {
   var seed = 1
   var wave = false
   var trace = false
+  var top = "mocha"
   assert(new scopt.OptionParser[Unit]("UsbOhciMochaPowerSim") {
     opt[Int]("seed") action { (v, c) => seed = v }
     opt[Unit]("wave") action { (v, c) => wave = true }
     opt[Unit]("trace") action { (v, c) => trace = true }
+    opt[String]("top") action { (v, c) => top = v } text("mocha (default) or wren")
   }.parse(args, ()).isDefined)
 
-  val param = UsbOhciMocha.parameter(1, 64)
+  val param = top match {
+    case "mocha" => UsbOhciMocha.parameter(1, 64)
+    case "wren" => wren.UsbOhciWren.parameter(1)
+  }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (wave) simConfig = simConfig.withFstWave
-  simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, 0)).doSim(seed = seed) { dut =>
+  simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, 0, top = top)).doSim(seed = seed) { dut =>
     val utils = new TesterUtils(dut)
     import utils._
     if (trace) traceWatched()

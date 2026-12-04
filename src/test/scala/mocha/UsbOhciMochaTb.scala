@@ -2,11 +2,12 @@
 // Copyright Mark Hayter.
 // SPDX-License-Identifier: MIT
 
-// Testbench for UsbOhciMocha: a wrapper that turns its D+/D- pins back into the PHY interface
-// SpinalHDL's USB device models drive, an AXI memory for the DMA port, an AXI driver for the
-// control port, and the descriptor helpers. TesterUtils and UsbDeviceScoreboard are copied and
+// Testbench for UsbOhciMocha and UsbOhciWren (top "mocha" or "wren"): a wrapper that turns the
+// D+/D- pins back into the PHY interface SpinalHDL's USB device models drive, a memory for the DMA
+// port and a driver for the control port (AXI for Mocha, req/gnt/rvalid for Wren), and the
+// descriptor helpers. TesterUtils and UsbDeviceScoreboard are copied and
 // modified from tester/src/test/scala/spinal/tester/scalatest/SpinalSimUsbHostTesterUtils.scala
-// in SpinalHDL v1.15.0 (BMB replaced by AXI, port power switched on, Mocha's clocks).
+// in SpinalHDL v1.15.0 (BMB replaced by AXI or Wren's port, port power switched on, Mocha's clocks).
 
 package mocha
 
@@ -21,6 +22,9 @@ import spinal.lib.sim._
 
 import scala.collection.mutable
 import scala.collection.Seq
+import scala.util.Random
+
+import wren.{UsbOhciWren, WrenBus}
 
 // lineDelay: extra PHY-clock cycles on each direction of D+/D-, standing in for the ULPI bridge
 // and the TUSB1210 between the controller and the cable.
@@ -28,42 +32,50 @@ import scala.collection.Seq
 // 2 * lineDelay + 4 cycles after, so the controller doesn't hear the delayed echo of its own
 // packet (a serial-mode PHY's receivers see the line while it transmits).
 case class UsbOhciMochaTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: Int,
-    lineDelay: Int, blankEcho: Boolean = false) extends Component {
+    lineDelay: Int, blankEcho: Boolean = false, top: String = "mocha") extends Component {
   val resetConfig = ClockDomainConfig(resetKind = ASYNC, resetActiveLevel = LOW)
   val ctrlCd = ClockDomain.external("ctrl", config = resetConfig)
   val phyCd = ClockDomain.external("phy", config = resetConfig,
     frequency = FixedFrequency(phyFrequency Hz))
 
-  val dut = UsbOhciMocha(p, ctrlIdWidth, ctrlCd, phyCd, phySim = true)
-  dut.front.ohci.reg.hcFmNumber.FN.simPublic()
-  dut.back.phy.ports.foreach(_.fsm.stateReg.simPublic())
+  // The design under test and its parts the tests look at, for either top.
+  val (dut, ohci, phy, dutUsb, dutManagement, dutInterrupt, dutCtrl, dutDma) = top match {
+    case "mocha" =>
+      val d = UsbOhciMocha(p, ctrlIdWidth, ctrlCd, phyCd, phySim = true)
+      (d, d.front.ohci, d.back.phy, d.io.usb, d.io.management, d.io.interrupt, d.io.ctrl: Data, d.io.dma: Data)
+    case "wren" =>
+      val d = UsbOhciWren(p, 2, ctrlCd, phyCd, phySim = true)
+      (d, d.front.ohci, d.back.phy, d.io.usb, d.io.management, d.io.interrupt, d.io.ctrl: Data, d.io.dma: Data)
+  }
+  ohci.reg.hcFmNumber.FN.simPublic()
+  phy.ports.foreach(_.fsm.stateReg.simPublic())
   // Signals the --trace option prints on every change (port 0).
   val watched: Seq[(String, Bool)] = {
-    val o = dut.front.ohci
+    val o = ohci
     val ps = o.reg.hcRhPortStatus(0)
-    val phy = dut.back.phy.io.ctrl.ports(0)
+    val phyPort = phy.io.ctrl.ports(0)
     Seq(
       "ohci.reset" -> ps.reset, "ohci.connected" -> ps.connected, "ohci.PPS" -> ps.PPS,
       "ohci.port.reset.valid" -> o.io.phy.ports(0).reset.valid,
       "ohci.port.reset.ready" -> o.io.phy.ports(0).reset.ready,
       "ohci.port.connect" -> o.io.phy.ports(0).connect,
-      "phy.reset.valid" -> phy.reset.valid, "phy.reset.ready" -> phy.reset.ready,
-      "phy.connect" -> phy.connect, "phy.power" -> phy.power,
-      "phy.usbReset" -> dut.back.phy.io.ctrl.usbReset
+      "phy.reset.valid" -> phyPort.reset.valid, "phy.reset.ready" -> phyPort.reset.ready,
+      "phy.connect" -> phyPort.connect, "phy.power" -> phyPort.power,
+      "phy.usbReset" -> phy.io.ctrl.usbReset
     )
   }
   watched.foreach(_._2.simPublic())
 
-  val dma = dut.io.dma.toIo
-  val ctrl = dut.io.ctrl.toIo
-  val irq = dut.io.interrupt.toIo
-  val management = dut.io.management.toIo
+  val dma = dutDma.toIo
+  val ctrl = dutCtrl.toIo
+  val irq = dutInterrupt.toIo
+  val management = dutManagement.toIo
   val usb = Vec(master(UsbLsFsPhyAbstractIo()), p.portCount)
   val txEnableMismatch = out(Bool())
 
   val lines = phyCd on new Area {
     def d(b: Bool) = Delay(b, lineDelay, init = False)
-    for ((a, n) <- usb.zip(dut.io.usb)) {
+    for ((a, n) <- usb.zip(dutUsb)) {
       a.tx.enable := d(n.dp.writeEnable)
       a.tx.data := d(n.dp.write)
       a.tx.se0 := d(!n.dp.write && !n.dm.write)
@@ -72,15 +84,26 @@ case class UsbOhciMochaTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: I
       n.dm.read := !txRecent & d(a.rx.dm)
     }
   }
-  txEnableMismatch := dut.io.usb.map(n => n.dp.writeEnable =/= n.dm.writeEnable).orR
+  txEnableMismatch := dutUsb.map(n => n.dp.writeEnable =/= n.dm.writeEnable).orR
 
-  def fsRatio = dut.back.phy.fsRatio
+  def fsRatio = phy.fsRatio
 }
 
 // AXI4 memory on the DMA port, backed by the SparseMemory the descriptor helpers use. Random
 // ready and response delays. Checks: INCR bursts, at most the bus width, no 4 KB crossing (AXI),
 // WLAST on the last beat, and writes only to memory the test allocated.
-class AxiDmaMemory(axi: Axi4, cd: ClockDomain, malloc: MemoryRegionAllocator) {
+// What the tests need of the DMA memory and the control driver, whichever bus the top has.
+trait DmaMemory {
+  def memory: SparseMemory
+  def beatsRead: Long
+  def beatsWritten: Long
+}
+trait CtrlDriver {
+  def read(addr: BigInt): BigInt
+  def write(data: BigInt, addr: BigInt): Unit
+}
+
+class AxiDmaMemory(axi: Axi4, cd: ClockDomain, malloc: MemoryRegionAllocator) extends DmaMemory {
   val memory = SparseMemory()
   val bytes = axi.config.bytePerWord
   var beatsRead, beatsWritten = 0L
@@ -149,7 +172,7 @@ class AxiDmaMemory(axi: Axi4, cd: ClockDomain, malloc: MemoryRegionAllocator) {
 // AXI4 driver for the control port: single 32-bit beats with a random ID, which the response
 // must echo. Reads and writes can be in flight together (separate channels); each kind is one at
 // a time, which the test's threads share.
-class AxiCtrlDriver(axi: Axi4, cd: ClockDomain) {
+class AxiCtrlDriver(axi: Axi4, cd: ClockDomain) extends CtrlDriver {
   private def idle(ax: Axi4Ax): Unit = {
     ax.flatten.foreach {
       case b: Bool => b #= false
@@ -213,6 +236,82 @@ class AxiCtrlDriver(axi: Axi4, cd: ClockDomain) {
     assert(axi.b.resp.toInt == 0, f"ctrl write $addr%x: resp ${axi.b.resp.toInt}")
     writeBusy = false
   }
+}
+
+// Wren's DMA port (WrenBus, the controller is the master): a memory backed by the SparseMemory
+// the descriptor helpers use. Grants at random; each access answers once, in order, at least one
+// cycle after its grant and after a random delay, as tlul_adapter_host does. Checks: writes only
+// to memory the test allocated, word-aligned addresses.
+class WrenDmaMemory(bus: WrenBus, cd: ClockDomain, malloc: MemoryRegionAllocator) extends DmaMemory {
+  val memory = SparseMemory()
+  var beatsRead, beatsWritten = 0L
+  private var cycle = 0L
+  private val pending = mutable.Queue[(Long, BigInt)]() // (cycle it may answer, rdata)
+
+  bus.gnt #= false
+  bus.rvalid #= false
+  bus.rdata #= 0
+  bus.err #= false
+  cd.onSamplings {
+    cycle += 1
+    if (bus.req.toBoolean && bus.gnt.toBoolean) {
+      val addr = bus.addr.toLong
+      assert((addr & 3) == 0, f"dma: address $addr%x not word-aligned")
+      var data = BigInt(0)
+      if (bus.we.toBoolean) {
+        val wdata = bus.wdata.toBigInt
+        val be = bus.be.toInt
+        for (j <- 0 until 4 if ((be >> j) & 1) != 0) {
+          assert(malloc.isAllocated(addr + j), f"dma: write to ${addr + j}%x, which wasn't allocated")
+          memory.write(addr + j, ((wdata >> (8 * j)) & 0xFF).toByte)
+        }
+        beatsWritten += 1
+      } else {
+        for (j <- 0 until 4) data |= BigInt(memory.read(addr + j) & 0xFF) << (8 * j)
+        beatsRead += 1
+      }
+      pending.enqueue((cycle + Random.nextInt(4), data))
+    }
+    bus.gnt #= Random.nextInt(4) != 0
+    if (pending.nonEmpty && pending.head._1 <= cycle && Random.nextInt(4) != 0) {
+      val (_, data) = pending.dequeue()
+      bus.rvalid #= true
+      bus.rdata #= data
+    } else {
+      bus.rvalid #= false
+      bus.rdata #= BigInt(Random.nextInt()) & 0xFFFFFFFFL
+    }
+  }
+}
+
+// Driver for Wren's control port (WrenBus, the testbench is the master): single 32-bit accesses,
+// one at a time, which the test's threads share.
+class WrenCtrlDriver(bus: WrenBus, cd: ClockDomain) extends CtrlDriver {
+  bus.req #= false
+  bus.we #= false
+  bus.addr #= 0
+  bus.wdata #= 0
+  bus.be #= 0
+  private var busy = false
+
+  private def access(we: Boolean, data: BigInt, addr: BigInt): BigInt = {
+    while (busy) cd.waitSampling()
+    busy = true
+    bus.req #= true
+    bus.we #= we
+    bus.addr #= addr
+    bus.wdata #= data & 0xFFFFFFFFL
+    bus.be #= 0xF
+    cd.waitSamplingWhere(bus.gnt.toBoolean)
+    bus.req #= false
+    cd.waitSamplingWhere(bus.rvalid.toBoolean)
+    assert(!bus.err.toBoolean, f"ctrl ${if (we) "write" else "read"} $addr%x: error")
+    val rdata = bus.rdata.toBigInt
+    busy = false
+    rdata
+  }
+  def read(addr: BigInt): BigInt = access(we = false, 0, addr)
+  def write(data: BigInt, addr: BigInt): Unit = access(we = true, data, addr)
 }
 
 class TesterUtils(dut: UsbOhciMochaTb, lowSpeedPorts: Boolean = false) {
@@ -370,10 +469,16 @@ class TesterUtils(dut: UsbOhciMochaTb, lowSpeedPorts: Boolean = false) {
   // each other, so the clock crossings see every phase.
   dut.ctrlCd.forkStimulus(20000)
   dut.phyCd.forkStimulus(scala.math.round(1e12 / dut.phyFrequency))
-  val memory = new AxiDmaMemory(dut.dma, dut.ctrlCd, malloc)
+  val memory: DmaMemory = dut.dma match {
+    case axi: Axi4 => new AxiDmaMemory(axi, dut.ctrlCd, malloc)
+    case bus: WrenBus => new WrenDmaMemory(bus, dut.ctrlCd, malloc)
+  }
   def ram = memory.memory
 
-  val ctrl = new AxiCtrlDriver(dut.ctrl, dut.ctrlCd)
+  val ctrl: CtrlDriver = dut.ctrl match {
+    case axi: Axi4 => new AxiCtrlDriver(axi, dut.ctrlCd)
+    case bus: WrenBus => new WrenCtrlDriver(bus, dut.ctrlCd)
+  }
   dut.ctrlCd.onSamplings {
     assert(!dut.txEnableMismatch.toBoolean, "D+ and D- output enables differ")
   }
@@ -388,7 +493,7 @@ class TesterUtils(dut: UsbOhciMochaTb, lowSpeedPorts: Boolean = false) {
     }
     var lastFsm, lastLine = ""
     def watchPhy(): Unit = {
-      val f = dut.dut.back.phy.ports.toList(0).fsm.stateReg.toEnum.toString
+      val f = dut.phy.ports.toList(0).fsm.stateReg.toEnum.toString
       if (f != lastFsm) { println(f"${simTime() / 1e6}%.3f us phy.fsm = $f"); lastFsm = f }
       val a = dut.usb(0)
       val l = s"tx ${a.tx.enable.toBoolean.toInt}/${a.tx.se0.toBoolean.toInt} rx ${a.rx.dp.toBoolean.toInt}${a.rx.dm.toBoolean.toInt}"

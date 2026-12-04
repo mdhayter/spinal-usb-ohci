@@ -41,7 +41,8 @@ case class RandomSimConfig(
   wave: Boolean = false,
   timeoutMs: Double = 1000,
   trace: Boolean = false,
-  speedPrinter: Boolean = false
+  speedPrinter: Boolean = false,
+  top: String = "mocha"
 )
 
 object UsbOhciMochaRandomSim extends App {
@@ -59,17 +60,21 @@ object UsbOhciMochaRandomSim extends App {
     opt[Double]("timeout-ms") action { (v, c) => cfg = cfg.copy(timeoutMs = v) }
     opt[Unit]("trace") action { (v, c) => cfg = cfg.copy(trace = true) }
     opt[Unit]("speed") action { (v, c) => cfg = cfg.copy(speedPrinter = true) }
+    opt[String]("top") action { (v, c) => cfg = cfg.copy(top = v) } text("mocha (default) or wren")
   }.parse(args, ()).isDefined)
 
-  val param = UsbOhciMocha.parameter(cfg.portCount, 64)
+  val param = cfg.top match {
+    case "mocha" => UsbOhciMocha.parameter(cfg.portCount, 64)
+    case "wren" => wren.UsbOhciWren.parameter(cfg.portCount)
+  }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (cfg.wave) simConfig = simConfig.withVcdWave
-  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho))
+  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho, cfg.top))
   val failed = mutable.ArrayBuffer[Int]()
   for (seed <- cfg.seeds) {
     try run(seed) catch { case e: Throwable => println(s"seed $seed: FAIL: $e"); failed += seed }
   }
-  println(s"line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}${if (cfg.blankEcho) ", echo blanked" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
+  println(s"${cfg.top}: line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}${if (cfg.blankEcho) ", echo blanked" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
     (if (failed.nonEmpty) s"; failed: ${failed.mkString(",")}" else ""))
   if (failed.nonEmpty) sys.exit(1)
 
@@ -84,7 +89,7 @@ object UsbOhciMochaRandomSim extends App {
           for (i <- 0 until p.portCount) {
             val a = dut.usb(i)
             val ps = ctrl.read(hcRhPortStatus(i)).toLong
-            println(f"${simTime() / 1e9}%.1f ms port $i: fsm ${dut.dut.back.phy.ports.toList(i).fsm.stateReg.toEnum} " +
+            println(f"${simTime() / 1e9}%.1f ms port $i: fsm ${dut.phy.ports.toList(i).fsm.stateReg.toEnum} " +
               f"HcRhPortStatus $ps%08x power ${dut.management(i).power.toBoolean} " +
               f"tx ${a.tx.enable.toBoolean}/${a.tx.se0.toBoolean} rx ${a.rx.dp.toBoolean}${a.rx.dm.toBoolean} " +
               f"agent ${portAgents(i).state.getClass.getSimpleName}")
@@ -267,7 +272,7 @@ object UsbOhciMochaRandomSim extends App {
         isochonousEd += ed
       }
 
-      def currentFrameNumber = dut.dut.front.ohci.reg.hcFmNumber.FN.toInt
+      def currentFrameNumber = dut.ohci.reg.hcFmNumber.FN.toInt
       var totalBytes = 0
       val edCount = cfg.edCount
       val transfersPerEndpoint = cfg.transfersPerEndpoint
