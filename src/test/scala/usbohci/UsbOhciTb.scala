@@ -466,8 +466,9 @@ class TesterUtils(dut: UsbOhciTb, lowSpeedPorts: Boolean = false) {
   val scoreboards = for (i <- 0 until p.portCount) yield new UsbDeviceScoreboard(devices(i))
   def portLowSpeed(portId: Int) = lowSpeedPorts && portId % 2 == 1
 
-  // 50 MHz bus clock (Mocha's and Wren's); the PHY clock is the TUSB1210's 60 MHz ULPI_CLK. Not
-  // multiples of each other, so the clock crossings see every phase.
+  // 50 MHz bus clock (Mocha's and Wren's); the PHY clock is the TUSB1210's 60 MHz ULPI_CLK by
+  // default, or the tests' --phy-frequency (48 MHz for a board without a ULPI PHY). Neither is a
+  // multiple of the bus clock, so the clock crossings see every phase.
   dut.ctrlCd.forkStimulus(20000)
   dut.phyCd.forkStimulus(scala.math.round(1e12 / dut.phyFrequency))
   val memory: DmaMemory = dut.dma match {
