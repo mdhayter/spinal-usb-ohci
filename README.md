@@ -11,8 +11,9 @@ on the Genesys 2, each a generator and its committed output, vendored with `util
 - Mocha's configuration: one port, 60 MHz PHY clock (the TUSB1210's ULPI_CLK), 64-bit AXI4 DMA,
   32-bit AXI4 control port with a 6-bit ID, port power and overcurrent brought out, asynchronous
   active-low resets. See `gen/GENERATED.md`.
-- Wren's configurations: the same core, parameters and root-hub fixes, a 60 MHz PHY clock, one
-  netlist per port count (`UsbOhciWrenP1F60`, `UsbOhciWrenP2F60`; Wren's IP picks one), and two
+- Wren's configurations: the same core, parameters and root-hub fixes, one netlist per port count
+  and PHY clock (`UsbOhciWrenP1F60` and `UsbOhciWrenP2F60` at 60 MHz for the TUSB1210,
+  `UsbOhciWrenP1F48` at 48 MHz for boards without a ULPI PHY; Wren's IP picks one), and two
   bus-neutral single-beat 32-bit ports for Pavona's TL-UL adapters (Spinal has no OpenTitan TL-UL): control (`io_ctrl_*`, 12-bit byte address) and DMA (`io_dma_*`, through `BmbUnburstify`,
   up to two accesses in flight). Each is req/gnt/rvalid: every granted request gets exactly one
   response, reads and writes alike, in order, at least a cycle later, with no back-pressure. See
