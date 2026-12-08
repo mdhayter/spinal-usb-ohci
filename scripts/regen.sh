@@ -36,6 +36,7 @@ for top in "${tops[@]}"; do
       # One netlist per port count (P) and PHY clock in MHz (F) a design uses; Wren's usb_ohci
       # picks one by its parameters.
       nets=("UsbOhciWrenP1F60|--port-count 1 --phy-frequency 60000000 --dma-outstanding 2"
+            "UsbOhciWrenP1F48|--port-count 1 --phy-frequency 48000000 --dma-outstanding 2"
             "UsbOhciWrenP2F60|--port-count 2 --phy-frequency 60000000 --dma-outstanding 2")
       what="Wren's configurations (bus-neutral req/gnt/rvalid control and DMA ports, for TL-UL adapters)"
       from="from SpinalHDL's \`UsbOhciWishbone\`, with UsbOhciMocha's changes" ;;
