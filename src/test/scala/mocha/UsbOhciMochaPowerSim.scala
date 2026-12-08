@@ -6,7 +6,7 @@
 // bridge's VBUS fault). SpinalHDL's own test runs with power switching and overcurrent protection
 // off, so this is the only test of them.
 //
-//   sbt "Test/runMain mocha.UsbOhciMochaPowerSim [--seed N] [--wave]"
+//   sbt "Test/runMain mocha.UsbOhciMochaPowerSim [--seed N] [--top mocha|wren] [--phy-frequency HZ] [--wave]"
 
 package mocha
 
@@ -18,11 +18,13 @@ object UsbOhciMochaPowerSim extends App {
   var wave = false
   var trace = false
   var top = "mocha"
+  var phyFrequency = 60000000
   assert(new scopt.OptionParser[Unit]("UsbOhciMochaPowerSim") {
     opt[Int]("seed") action { (v, c) => seed = v }
     opt[Unit]("wave") action { (v, c) => wave = true }
     opt[Unit]("trace") action { (v, c) => trace = true }
     opt[String]("top") action { (v, c) => top = v } text("mocha (default) or wren")
+    opt[Int]("phy-frequency") action { (v, c) => phyFrequency = v } text("PHY clock in Hz (default 60000000)")
   }.parse(args, ()).isDefined)
 
   val param = top match {
@@ -31,7 +33,7 @@ object UsbOhciMochaPowerSim extends App {
   }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (wave) simConfig = simConfig.withFstWave
-  simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, 0, top = top)).doSim(seed = seed) { dut =>
+  simConfig.compile(UsbOhciMochaTb(param, 6, phyFrequency, 0, top = top)).doSim(seed = seed) { dut =>
     val utils = new TesterUtils(dut)
     import utils._
     if (trace) traceWatched()
@@ -92,7 +94,7 @@ object UsbOhciMochaPowerSim extends App {
     // power-cycles the port, so let the model accept more than one.
     devices(0).allowSporadicReset = true
     val connect = fork { devices(0).connect(lowSpeed = false) }
-    dut.ctrlCd.waitSampling(60000) // > 500 us debounce at 60 MHz, in 50 MHz cycles
+    dut.ctrlCd.waitSampling(60000) // 1.2 ms in 50 MHz cycles: > 500 us debounce
     check("device attached to an unpowered port: no connect status") { none(port, CCS | CSC) }
 
     setGlobalPower()
@@ -161,6 +163,6 @@ object UsbOhciMochaPowerSim extends App {
     within("replugged: connect after debounce", 100000)(mask(port, CCS | CSC))
     setPortReset(0)
     within("replugged: port reset completes", 400000)(mask(port, PES | PRSC) && none(port, PRS))
-    println("UsbOhciMochaPowerSim: PASS")
+    println(s"UsbOhciMochaPowerSim: $top, PHY ${phyFrequency / 1000000} MHz: PASS")
   }
 }

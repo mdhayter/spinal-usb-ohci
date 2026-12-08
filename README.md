@@ -23,10 +23,10 @@ on the Genesys 2, each a generator and its committed output, vendored with `util
   Maven, so this needs the network; the nix shell gives JDK 21, sbt and Verilator only.
 - Tests (`src/test/scala/mocha/`, Verilator through SpinalSim, work in `build/sim/`), on either top
   itself (`--top mocha`, the default, or `--top wren`) with its own ports, resets and clocks (50 MHz
-  bus, 60 MHz PHY): AXI memory and driver for Mocha, req/gnt/rvalid ones for Wren (random grants
-  and response delays):
+  bus, 60 MHz PHY, or `--phy-frequency HZ`): AXI memory and driver for Mocha, req/gnt/rvalid ones
+  for Wren (random grants and response delays):
   - `nix develop -c scripts/test.sh` runs both below on both tops (the random test with and
-    without `--pre`).
+    without `--pre`), Wren at 60 and 48 MHz.
   - `UsbOhciMochaRandomSim`: SpinalHDL's random host test (from its `SpinalSimUsbHostTester`)
     against its USB device models; `--seeds`, `--line-delay N` (extra PHY clocks each way on
     D+/D-, standing in for the ULPI bridge and the PHY), `--pre` (low-speed traffic on the full-speed

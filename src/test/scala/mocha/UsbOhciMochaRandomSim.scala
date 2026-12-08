@@ -15,7 +15,8 @@
 // low-speed rate with full-speed polarity, and the device model answers the same way, which is a
 // low-speed device behind a hub (notes: 2026-12-01-usb-hubs-tt-low-speed.md in cheri-workspace).
 //
-//   sbt "Test/runMain mocha.UsbOhciMochaRandomSim --seeds 1,2,3 [--pre] [--line-delay N] [--wave]"
+//   sbt "Test/runMain mocha.UsbOhciMochaRandomSim --seeds 1,2,3 [--top mocha|wren] [--phy-frequency HZ]
+//        [--pre] [--line-delay N] [--wave]"
 
 package mocha
 
@@ -42,7 +43,8 @@ case class RandomSimConfig(
   timeoutMs: Double = 1000,
   trace: Boolean = false,
   speedPrinter: Boolean = false,
-  top: String = "mocha"
+  top: String = "mocha",
+  phyFrequency: Int = 60000000
 )
 
 object UsbOhciMochaRandomSim extends App {
@@ -61,6 +63,7 @@ object UsbOhciMochaRandomSim extends App {
     opt[Unit]("trace") action { (v, c) => cfg = cfg.copy(trace = true) }
     opt[Unit]("speed") action { (v, c) => cfg = cfg.copy(speedPrinter = true) }
     opt[String]("top") action { (v, c) => cfg = cfg.copy(top = v) } text("mocha (default) or wren")
+    opt[Int]("phy-frequency") action { (v, c) => cfg = cfg.copy(phyFrequency = v) } text("PHY clock in Hz (default 60000000)")
   }.parse(args, ()).isDefined)
 
   val param = cfg.top match {
@@ -69,12 +72,12 @@ object UsbOhciMochaRandomSim extends App {
   }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (cfg.wave) simConfig = simConfig.withVcdWave
-  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho, cfg.top))
+  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, cfg.phyFrequency, cfg.lineDelay, cfg.blankEcho, cfg.top))
   val failed = mutable.ArrayBuffer[Int]()
   for (seed <- cfg.seeds) {
     try run(seed) catch { case e: Throwable => println(s"seed $seed: FAIL: $e"); failed += seed }
   }
-  println(s"${cfg.top}: line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}${if (cfg.blankEcho) ", echo blanked" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
+  println(s"${cfg.top}, PHY ${cfg.phyFrequency / 1000000} MHz: line delay ${cfg.lineDelay}${if (cfg.pre) ", PRE" else ""}${if (cfg.blankEcho) ", echo blanked" else ""}: ${cfg.seeds.size - failed.size}/${cfg.seeds.size} seeds passed" +
     (if (failed.nonEmpty) s"; failed: ${failed.mkString(",")}" else ""))
   if (failed.nonEmpty) sys.exit(1)
 
