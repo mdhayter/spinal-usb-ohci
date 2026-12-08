@@ -7,9 +7,9 @@
 // port and a driver for the control port (AXI for Mocha, req/gnt/rvalid for Wren), and the
 // descriptor helpers. TesterUtils and UsbDeviceScoreboard are copied and
 // modified from tester/src/test/scala/spinal/tester/scalatest/SpinalSimUsbHostTesterUtils.scala
-// in SpinalHDL v1.15.0 (BMB replaced by AXI or Wren's port, port power switched on, Mocha's clocks).
+// in SpinalHDL v1.15.0 (BMB replaced by AXI or Wren's port, port power switched on, the tests' clocks).
 
-package mocha
+package usbohci
 
 import spinal.core._
 import spinal.core.sim._
@@ -24,6 +24,7 @@ import scala.collection.mutable
 import scala.collection.Seq
 import scala.util.Random
 
+import mocha.UsbOhciMocha
 import wren.{UsbOhciWren, WrenBus}
 
 // lineDelay: extra PHY-clock cycles on each direction of D+/D-, standing in for the ULPI bridge
@@ -31,7 +32,7 @@ import wren.{UsbOhciWren, WrenBus}
 // blankEcho: the receive lines read idle (FS J) while the controller transmits and for
 // 2 * lineDelay + 4 cycles after, so the controller doesn't hear the delayed echo of its own
 // packet (a serial-mode PHY's receivers see the line while it transmits).
-case class UsbOhciMochaTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: Int,
+case class UsbOhciTb(p: UsbOhciParameter, ctrlIdWidth: Int, phyFrequency: Int,
     lineDelay: Int, blankEcho: Boolean = false, top: String = "mocha") extends Component {
   val resetConfig = ClockDomainConfig(resetKind = ASYNC, resetActiveLevel = LOW)
   val ctrlCd = ClockDomain.external("ctrl", config = resetConfig)
@@ -314,7 +315,7 @@ class WrenCtrlDriver(bus: WrenBus, cd: ClockDomain) extends CtrlDriver {
   def write(data: BigInt, addr: BigInt): Unit = access(we = true, data, addr)
 }
 
-class TesterUtils(dut: UsbOhciMochaTb, lowSpeedPorts: Boolean = false) {
+class TesterUtils(dut: UsbOhciTb, lowSpeedPorts: Boolean = false) {
   val p = dut.p
   val hcControl = 0x04
   val hcCommand = 0x08
@@ -465,8 +466,8 @@ class TesterUtils(dut: UsbOhciMochaTb, lowSpeedPorts: Boolean = false) {
   val scoreboards = for (i <- 0 until p.portCount) yield new UsbDeviceScoreboard(devices(i))
   def portLowSpeed(portId: Int) = lowSpeedPorts && portId % 2 == 1
 
-  // Mocha: 50 MHz bus clock; the PHY clock is the TUSB1210's 60 MHz ULPI_CLK. Not multiples of
-  // each other, so the clock crossings see every phase.
+  // 50 MHz bus clock (Mocha's and Wren's); the PHY clock is the TUSB1210's 60 MHz ULPI_CLK. Not
+  // multiples of each other, so the clock crossings see every phase.
   dut.ctrlCd.forkStimulus(20000)
   dut.phyCd.forkStimulus(scala.math.round(1e12 / dut.phyFrequency))
   val memory: DmaMemory = dut.dma match {

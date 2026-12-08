@@ -2,22 +2,23 @@
 // Copyright Mark Hayter.
 // SPDX-License-Identifier: MIT
 
-// Random test of UsbOhciMocha: random endpoints of all four kinds (control, bulk, interrupt,
+// Random test of the controllers (UsbOhciMocha or UsbOhciWren, by --top): random endpoints of all four kinds (control, bulk, interrupt,
 // isochronous), random transfers to SpinalHDL's USB device models, data checked at both ends and
 // every TD checked on the done queue. Copied and modified from
 // tester/src/test/scala/spinal/tester/scalatest/SpinalSimUsbHostTester.scala in SpinalHDL
-// v1.15.0. Changes: it runs UsbOhciMocha itself (AXI DMA and control ports, asynchronous
-// active-low resets, Mocha's 50 MHz bus and 60 MHz PHY clocks, the bufferized pins), with port
-// power switching on and powered by the test; one full-speed port by default (Mocha's), so
+// v1.15.0. Changes: it runs the controller itself with its own ports (AXI for Mocha, req/gnt/rvalid
+// for Wren), asynchronous active-low resets, a 50 MHz bus and 60 MHz PHY clock, and the bufferized
+// pins, with port power switching on and powered by the test; one full-speed port by default, so
 // low-speed EDs only with --low-speed; options for the seeds, the size and the line delay.
 //
 // --pre allows low-speed EDs on a full-speed port: the controller sends PRE and the packet at the
 // low-speed rate with full-speed polarity, and the device model answers the same way, which is a
 // low-speed device behind a hub (notes: 2026-12-01-usb-hubs-tt-low-speed.md in cheri-workspace).
 //
-//   sbt "Test/runMain mocha.UsbOhciMochaRandomSim --seeds 1,2,3 [--pre] [--line-delay N] [--wave]"
+//   sbt "Test/runMain usbohci.UsbOhciRandomSim --seeds 1,2,3 [--top mocha|wren] [--pre] [--line-delay N]
+//        [--wave]"
 
-package mocha
+package usbohci
 
 import spinal.core._
 import spinal.core.sim._
@@ -45,9 +46,9 @@ case class RandomSimConfig(
   top: String = "mocha"
 )
 
-object UsbOhciMochaRandomSim extends App {
+object UsbOhciRandomSim extends App {
   var cfg = RandomSimConfig()
-  assert(new scopt.OptionParser[Unit]("UsbOhciMochaRandomSim") {
+  assert(new scopt.OptionParser[Unit]("UsbOhciRandomSim") {
     opt[String]("seeds") action { (v, c) => cfg = cfg.copy(seeds = v.split(",").map(_.toInt).toSeq) }
     opt[Int]("ports") action { (v, c) => cfg = cfg.copy(portCount = v) }
     opt[Unit]("low-speed") action { (v, c) => cfg = cfg.copy(lowSpeedPorts = true) }
@@ -64,12 +65,12 @@ object UsbOhciMochaRandomSim extends App {
   }.parse(args, ()).isDefined)
 
   val param = cfg.top match {
-    case "mocha" => UsbOhciMocha.parameter(cfg.portCount, 64)
+    case "mocha" => mocha.UsbOhciMocha.parameter(cfg.portCount, 64)
     case "wren" => wren.UsbOhciWren.parameter(cfg.portCount)
   }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (cfg.wave) simConfig = simConfig.withVcdWave
-  val compiled = simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho, cfg.top))
+  val compiled = simConfig.compile(UsbOhciTb(param, 6, 60000000, cfg.lineDelay, cfg.blankEcho, cfg.top))
   val failed = mutable.ArrayBuffer[Int]()
   for (seed <- cfg.seeds) {
     try run(seed) catch { case e: Throwable => println(s"seed $seed: FAIL: $e"); failed += seed }

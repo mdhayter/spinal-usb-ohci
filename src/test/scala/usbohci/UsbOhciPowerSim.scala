@@ -1,24 +1,24 @@
 // Copyright Mark Hayter.
 // SPDX-License-Identifier: MIT
 
-// Directed test of UsbOhciMocha's root-hub port power and overcurrent, the two signals Mocha
-// brings out (management.power to the TUSB1210's CPEN, management.overcurrent from VBUSOC and the
-// bridge's VBUS fault). SpinalHDL's own test runs with power switching and overcurrent protection
+// Directed test of the controllers' root-hub port power and overcurrent (UsbOhciMocha or
+// UsbOhciWren, by --top), the two signals both bring out (management.power, to the TUSB1210's CPEN
+// on the Genesys 2; management.overcurrent, from VBUSOC and the bridge's VBUS fault there). SpinalHDL's own test runs with power switching and overcurrent protection
 // off, so this is the only test of them.
 //
-//   sbt "Test/runMain mocha.UsbOhciMochaPowerSim [--seed N] [--wave]"
+//   sbt "Test/runMain usbohci.UsbOhciPowerSim [--top mocha|wren] [--seed N] [--wave]"
 
-package mocha
+package usbohci
 
 import spinal.core._
 import spinal.core.sim._
 
-object UsbOhciMochaPowerSim extends App {
+object UsbOhciPowerSim extends App {
   var seed = 1
   var wave = false
   var trace = false
   var top = "mocha"
-  assert(new scopt.OptionParser[Unit]("UsbOhciMochaPowerSim") {
+  assert(new scopt.OptionParser[Unit]("UsbOhciPowerSim") {
     opt[Int]("seed") action { (v, c) => seed = v }
     opt[Unit]("wave") action { (v, c) => wave = true }
     opt[Unit]("trace") action { (v, c) => trace = true }
@@ -26,12 +26,12 @@ object UsbOhciMochaPowerSim extends App {
   }.parse(args, ()).isDefined)
 
   val param = top match {
-    case "mocha" => UsbOhciMocha.parameter(1, 64)
+    case "mocha" => mocha.UsbOhciMocha.parameter(1, 64)
     case "wren" => wren.UsbOhciWren.parameter(1)
   }
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
   if (wave) simConfig = simConfig.withFstWave
-  simConfig.compile(UsbOhciMochaTb(param, 6, 60000000, 0, top = top)).doSim(seed = seed) { dut =>
+  simConfig.compile(UsbOhciTb(param, 6, 60000000, 0, top = top)).doSim(seed = seed) { dut =>
     val utils = new TesterUtils(dut)
     import utils._
     if (trace) traceWatched()
@@ -161,6 +161,6 @@ object UsbOhciMochaPowerSim extends App {
     within("replugged: connect after debounce", 100000)(mask(port, CCS | CSC))
     setPortReset(0)
     within("replugged: port reset completes", 400000)(mask(port, PES | PRSC) && none(port, PRS))
-    println("UsbOhciMochaPowerSim: PASS")
+    println("UsbOhciPowerSim: PASS")
   }
 }

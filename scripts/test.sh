@@ -14,8 +14,8 @@ tops=${TOPS:-mocha wren}
 
 cmds=()
 for top in $tops; do
-  cmds+=("Test/runMain mocha.UsbOhciMochaPowerSim --top $top"
-         "Test/runMain mocha.UsbOhciMochaRandomSim --top $top --seeds $seeds --line-delay $delay"
-         "Test/runMain mocha.UsbOhciMochaRandomSim --top $top --seeds $seeds --line-delay $delay --pre")
+  cmds+=("Test/runMain usbohci.UsbOhciPowerSim --top $top"
+         "Test/runMain usbohci.UsbOhciRandomSim --top $top --seeds $seeds --line-delay $delay"
+         "Test/runMain usbohci.UsbOhciRandomSim --top $top --seeds $seeds --line-delay $delay --pre")
 done
 sbt -batch "${cmds[@]}"

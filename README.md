@@ -21,19 +21,19 @@ on the Genesys 2, each a generator and its committed output, vendored with `util
   output is current: `nix develop -c scripts/regen.sh --check`. Each netlist records the last
   commit of its own generator sources. sbt fetches the pinned SpinalHDL (`build.sbt`) from
   Maven, so this needs the network; the nix shell gives JDK 21, sbt and Verilator only.
-- Tests (`src/test/scala/mocha/`, Verilator through SpinalSim, work in `build/sim/`), on either top
+- Tests (`src/test/scala/usbohci/`, Verilator through SpinalSim, work in `build/sim/`), on either top
   itself (`--top mocha`, the default, or `--top wren`) with its own ports, resets and clocks (50 MHz
   bus, 60 MHz PHY): AXI memory and driver for Mocha, req/gnt/rvalid ones for Wren (random grants
   and response delays):
   - `nix develop -c scripts/test.sh` runs both below on both tops (the random test with and
     without `--pre`).
-  - `UsbOhciMochaRandomSim`: SpinalHDL's random host test (from its `SpinalSimUsbHostTester`)
+  - `UsbOhciRandomSim`: SpinalHDL's random host test (from its `SpinalSimUsbHostTester`)
     against its USB device models; `--seeds`, `--line-delay N` (extra PHY clocks each way on
     D+/D-, standing in for the ULPI bridge and the PHY), `--pre` (low-speed traffic on the full-speed
     port, as to a low-speed device behind a hub), `--blank-echo` (the receive lines read idle
     while the controller transmits and for `2 * delay + 5` cycles after, so it doesn't hear its own
     delayed echo), `--ports`, `--low-speed`, `--wave`, `--trace`.
-  - `UsbOhciMochaPowerSim`: directed test of port power and overcurrent.
+  - `UsbOhciPowerSim`: directed test of port power and overcurrent.
 - Size: `vivado -mode batch -source scripts/synth_ooc.tcl [-tclargs wren]` (out-of-context, xc7k325t;
   reports in `build/ooc/` or `build/ooc-wren/`).
 
