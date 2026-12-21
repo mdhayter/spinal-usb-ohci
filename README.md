@@ -13,11 +13,12 @@ on the Genesys 2, each a generator and its committed output, vendored with `util
   active-low resets. See `gen/GENERATED.md`.
 - Wren's configurations: the same core, parameters and root-hub fixes, one netlist per port count
   and PHY clock (`UsbOhciWrenP1F60` and `UsbOhciWrenP2F60` at 60 MHz for the TUSB1210,
-  `UsbOhciWrenP1F48` at 48 MHz for boards without a ULPI PHY; Wren's IP picks one), and two
-  bus-neutral single-beat 32-bit ports for Pavona's TL-UL adapters (Spinal has no OpenTitan TL-UL): control (`io_ctrl_*`, 12-bit byte address) and DMA (`io_dma_*`, through `BmbUnburstify`,
-  up to two accesses in flight). Each is req/gnt/rvalid: every granted request gets exactly one
-  response, reads and writes alike, in order, at least a cycle later, with no back-pressure. See
-  `gen-wren/GENERATED.md`.
+  `UsbOhciWrenP1F48` and `UsbOhciWrenP2F48` at 48 MHz for boards without a ULPI PHY; Wren's IP picks
+  one), and two bus-neutral single-beat 32-bit ports for Pavona's TL-UL adapters (Spinal has no
+  OpenTitan TL-UL): control (`io_ctrl_*`, 12-bit byte address) and DMA (`io_dma_*`, through
+  `BmbUnburstify`, up to two accesses in flight). Each is req/gnt/rvalid: every granted request gets
+  exactly one response, reads and writes alike, in order, at least a cycle later, with no
+  back-pressure. See `gen-wren/GENERATED.md`.
 - Regenerate: `nix develop -c scripts/regen.sh [mocha|wren]` (both by default). Check that the
   output is current: `nix develop -c scripts/regen.sh --check`. Each netlist records the last
   commit of its own generator sources. sbt fetches the pinned SpinalHDL (`build.sbt`) from
