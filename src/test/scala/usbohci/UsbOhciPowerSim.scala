@@ -31,7 +31,11 @@ object UsbOhciPowerSim extends App {
     case "mocha" => mocha.UsbOhciMocha.parameter(1, 64)
     case "wren" => wren.UsbOhciWren.parameter(1)
   }
+  // -Wno-fatal: newer Verilators (5.054, not 5.048) warn UNOPTPUBLIC on the signals simPublic()
+  // marks /*verilator public*/, a speed warning only; SpinalSim passes no -Wno-fatal, so it would
+  // stop the build.
   var simConfig = SimConfig.workspacePath("build/sim").withConfig(SpinalConfig())
+    .addSimulatorFlag("-Wno-fatal")
   if (wave) simConfig = simConfig.withFstWave
   simConfig.compile(UsbOhciTb(param, 6, phyFrequency, 0, top = top)).doSim(seed = seed) { dut =>
     val utils = new TesterUtils(dut)
